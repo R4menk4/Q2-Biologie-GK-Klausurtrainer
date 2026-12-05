@@ -23,32 +23,40 @@ function exerciseMaterial(t,i){
  }
  return "";
 }
-const organisms={
- Gras:["wiesengras",65,122], Feldmaus:["feldmaus",295,64],
- Grashüpfer:["grashuepfer",295,195], Turmfalke:["turmfalke",525,122]
-};
+const organismImages={Gras:"wiesengras",Feldmaus:"feldmaus",Grashüpfer:"grashuepfer",Turmfalke:"turmfalke"};
+function networkLayout(q){
+ const positions=q.nodes.length===3?[[120,64],[470,64],[295,196]]:[[130,64],[460,64],[130,196],[460,196]];
+ const trophicLevel={Gras:0,Feldmaus:1,Grashüpfer:1,Turmfalke:2};
+ const order=answerOrder(q.nodes,q.title,i=>trophicLevel[q.nodes[i]]);
+ const coords=[];
+ order.forEach((id,slot)=>{coords[id]=positions[slot];});
+ return {order,coords};
+}
 function networkFields(q){
- return '<fieldset><legend>Nahrungspfeile legen</legend><p>Wähle zuerst die Nahrung und dann das Tier, das sie frisst. Ein weiterer Klick auf die Nahrung hebt die Auswahl auf.</p><div class="net-board"><svg viewBox="0 0 590 260" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#11604e"/></marker></defs><g id="edge-lines"></g></svg>'+q.nodes.map((name,i)=>{
-  const [img,x,y]=organisms[name];
+ const {order,coords}=networkLayout(q);
+ return '<fieldset><legend>Nahrungspfeile legen</legend><p>Wähle zuerst die Nahrung und dann das Tier, das sie frisst. Ein weiterer Klick auf die Nahrung hebt die Auswahl auf.</p><div class="net-board"><svg viewBox="0 0 590 260" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#11604e"/></marker></defs><g id="edge-lines"></g></svg>'+order.map(i=>{
+  const name=q.nodes[i],img=organismImages[name],[x,y]=coords[i];
   return '<button class="species" type="button" data-node="'+i+'" aria-pressed="false" style="left:'+100*x/590+'%;top:'+100*y/260+'%"><img alt="" src="bilder/'+img+'.webp"><span>'+esc(name)+'</span></button>';
  }).join("")+'</div><p id="edge-notice" role="status">Wähle die Nahrung.</p><ul id="edge-list"></ul></fieldset>';
 }
 function startNetwork(q,a,update){
  const edges=a.edges||=[];
+ const {coords}=networkLayout(q);
  let start=null;
  const nodes=[...main.querySelectorAll("[data-node]")];
  function display(){
   const list=el("edge-list");
   list.innerHTML=edges.map(([from,to],i)=>'<li>'+esc(q.nodes[from])+' → '+esc(q.nodes[to])+' <button type="button" data-remove="'+i+'" aria-label="Pfeil '+esc(q.nodes[from])+' zu '+esc(q.nodes[to])+' entfernen">Entfernen</button></li>').join("");
   el("edge-lines").innerHTML=edges.map(([from,to])=>{
-   const [,x,y]=organisms[q.nodes[from]], [,tx,ty]=organisms[q.nodes[to]],dx=tx-x,dy=ty-y;
+   const [x,y]=coords[from], [tx,ty]=coords[to],dx=tx-x,dy=ty-y;
    const inset=Math.min(56/Math.abs(dx),48/Math.abs(dy));
    return '<line x1="'+(x+inset*dx)+'" y1="'+(y+inset*dy)+'" x2="'+(tx-inset*dx)+'" y2="'+(ty-inset*dy)+'" stroke="#11604e" stroke-width="3" marker-end="url(#arrow)"/>';
   }).join("");
   for(const button of list.querySelectorAll("button"))button.onclick=()=>{edges.splice(Number(button.dataset.remove),1);start=null;update();display();el("edge-notice").textContent="Pfeil entfernt. Wähle die Nahrung.";nodes[0].focus();};
-  nodes.forEach((b,i)=>b.setAttribute("aria-pressed",String(start===i)));
+  nodes.forEach(b=>b.setAttribute("aria-pressed",String(start===Number(b.dataset.node))));
  }
- nodes.forEach((button,i)=>button.onclick=()=>{
+ nodes.forEach(button=>button.onclick=()=>{
+  const i=Number(button.dataset.node);
   const msg=el("edge-notice");
   if(start===null){start=i;msg.textContent=q.nodes[i]+" ausgewählt. Wer frisst diese Nahrung?";}
   else if(start===i){start=null;msg.textContent="Auswahl aufgehoben. Wähle die Nahrung.";}

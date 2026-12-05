@@ -81,10 +81,42 @@ function exerciseHabitat(id){
  if(id==="population"||id==="abbau"||id==="energie"||id==="kohlenstoff")return habitatImage(id,"rail");
  return "";
 }
+// Keep a learner's display order stable while retaining the original answer IDs.
+const answerSeed=(()=>{
+ try{
+  const key=storeKey+"/antwortreihenfolge";
+  const saved=localStorage.getItem(key);
+  if(saved)return saved;
+  const seed=Math.random().toString(36).slice(2);
+  localStorage.setItem(key,seed);
+  return seed;
+ }catch{return "offline";}
+})();
+function answerOrder(items,key,solutionRank){
+ const order=items.map((_,i)=>i);
+ let seed=2166136261;
+ for(const ch of answerSeed+"/"+key)seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
+ for(let i=order.length-1;i>0;i--){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const j=Math.floor((seed/4294967296)*(i+1));
+  [order[i],order[j]]=[order[j],order[i]];
+ }
+ // Ignore distractors when checking if a matching deck still gives away the sequence.
+ if(solutionRank){
+  const ranked=order.filter(i=>solutionRank(i)>=0);
+  if(ranked.length>1&&solutionRank(ranked[0])<solutionRank(ranked.at(-1))&&ranked.every((v,k)=>!k||solutionRank(ranked[k-1])<=solutionRank(v))){
+   const a=order.indexOf(ranked[0]),b=order.indexOf(ranked.at(-1));
+   [order[a],order[b]]=[order[b],order[a]];
+  }
+ }
+ return order;
+}
 function drawExercise(t,i,focus=false){
- const q=t.tasks[i],a=record(t,i),opts=q.type==="match"?[...new Set(q.pairs.map(p=>p[1]))].sort((a,b)=>a.localeCompare(b,"de")):[];
+ const q=t.tasks[i],a=record(t,i),key=routeFor(t,i);
+ const answers=q.type==="match"?[...new Set(q.pairs.map(p=>p[1]))]:[];
+ const opts=answerOrder(answers,key,j=>j).map(j=>answers[j]);
  let fields=q.type==="network"?networkFields(q,a):"";
- if(q.type==="choice")fields='<fieldset><legend>Wähle eine Antwort.</legend>'+q.options.map((s,k)=>'<label class="option"><input name="answer" type="radio" value="'+k+'" '+(a.pick===k?'checked':'')+'>'+esc(s)+'</label>').join("")+'</fieldset>';
+ if(q.type==="choice")fields='<fieldset><legend>Wähle eine Antwort.</legend>'+answerOrder(q.options,key).map(k=>'<label class="option"><input name="answer" type="radio" value="'+k+'" '+(a.pick===k?'checked':'')+'>'+esc(q.options[k])+'</label>').join("")+'</fieldset>';
  if(q.type==="match")fields=q.pairs.map(([label],k)=>'<label class="input-row">'+esc(label)+'<select data-pair="'+k+'"><option value="">Bitte zuordnen</option>'+opts.map(s=>'<option '+(a.pairs?.[k]===s?'selected':'')+'>'+esc(s)+'</option>').join("")+'</select></label>').join("");
  if(q.type==="number")fields='<label class="input-row">Dein Ergebnis in '+q.unit+'<input type="text" inputmode="text" id="number" value="'+esc(a.value)+'"></label>';
  if(q.type==="written")fields='<label class="input-row">Dein Lösungsweg'+text("draft",a.value)+'</label><label><input id="paper" type="checkbox" '+(a.paper?'checked':'')+'> Auf Papier bearbeitet</label>';
